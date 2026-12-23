@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>A Christmas letter · 2026</title>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 232 54" width="232" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7" aria-hidden="true">
+        <path d="M2 34 Q48 31 85 34 C104 36 126 50 135 22 C140 4 120 3 115 18 C104 -3 87 14 99 28 C107 37 117 44 121 48 Q128 31 154 33 Q199 35 230 32" />
+      </svg>
+      <h1>Merry Christmas</h1>
+      <form>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required aria-describedby="message" />
+        <button type="submit">Open letter</button>
+        <p id="message" role="status"></p>
+        <noscript>Please enable JavaScript to open this letter.</noscript>
+      </form>
+    </main>
+    <script>
+      const form = document.querySelector('form')!;
+      const input = form.querySelector('input')!;
+      const button = form.querySelector('button')!;
+      const message = form.querySelector('p')!;
+      let bundle: ArrayBuffer | undefined;
+
+      async function unlock(password: string, data: ArrayBuffer) {
+        // The packer stores salt, IV, and authenticated ciphertext in that order.
+        const secret = await crypto.subtle.importKey(
+          'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']
+        );
+        const key = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: data.slice(0, 16), iterations: 600_000, hash: 'SHA-256' },
+          secret, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+        );
+        return crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: data.slice(16, 28) }, key, new Uint8Array(data, 28)
+        );
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (button.disabled) return;
+        const password = input.value;
+        input.blur();
+        button.disabled = true;
+        button.textContent = 'Opening…';
+        message.textContent = '';
+        try {
+          if (!bundle) {
+            const response = await fetch('/christmas2026/letter.bin');
+            if (!response.ok) throw new Error('Letter unavailable');
+            bundle = await response.arrayBuffer();
+          }
+          const bytes = await unlock(password, bundle);
+          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+          const letter = await new Response(stream).text();
+          input.value = '';
+          // Run the authenticated, standalone letter in the full viewport.
+          document.open();
+          document.write(letter);
+          document.close();
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'OperationError') {
+            message.textContent = 'That password didn’t match. Try again.';
+            input.focus();
+            input.select();
+          } else {
+            bundle = undefined;
+            message.textContent = 'Couldn’t load the letter. Please try again.';
+          }
+          button.disabled = false;
+          button.textContent = 'Open letter';
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  @font-face {
+    font-family: Allison;
+    src: url('/christmas2026/Allison.woff2') format('woff2');
+    font-display: swap;
+  }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse, #fffcf4, #f9eddb);
+    color: #42261c;
+    font: 17px Georgia, serif;
+    text-align: center;
+  }
+  main { padding: 3rem 0; }
+  svg, h1, #message { color: #941828; }
+  h1 { margin: .12em 0 .55em; font: 400 min(17vw, 96px)/1.1 Allison, cursive; }
+  form { width: min(78vw, 300px); margin: auto; }
+  input, button {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 50px;
+    border: 1px solid #b79884;
+    border-radius: 6px;
+    font: inherit;
+    text-align: center;
+  }
+  input { margin: 10px 0 14px; background: #fffcf7; color: inherit; }
+  button { cursor: pointer; color: #fffcf4; background: #941828; border-color: #941828; }
+  button:hover { background: #781523; }
+  button:disabled { opacity: .8; cursor: wait; }
+  :focus-visible { outline: 2px solid #941828; outline-offset: 3px; }
+  #message { min-height: 2.6em; margin: 1em 0 0; font-size: 16px; }
+</style>
